@@ -235,7 +235,10 @@ def 그래프_저장(남김, 설정):
         return
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    plt.rcParams["font.family"] = "Malgun Gothic"
+    if sys.platform == "darwin":
+        plt.rcParams["font.family"] = "AppleGothic"    # 맥
+    else:
+        plt.rcParams["font.family"] = "Malgun Gothic"  # 윈도우
     plt.rcParams["axes.unicode_minus"] = False
 
     막대그래프_저장(plt, 남김, 설정, "항목별_합계.png")
