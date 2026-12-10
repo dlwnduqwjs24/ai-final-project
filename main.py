@@ -2,14 +2,12 @@
 """기록 CSV 를 읽어 분류별로 묶어 보는 프로그램.
 
 실행
-    python3 main.py
-
-주의
-    이 코드는 어딘가 고장나 있습니다. 어디가 왜 고장났는지 찾는 것이
-    13주차의 첫 번째 일입니다. 고치기 전에 「명세」부터 복원하세요.
+    py main.py            config.py 의 사용할_도메인(가계부)으로 실행
+    py main.py 가계부      도메인 이름을 직접 골라 실행
 """
 import csv
 import datetime
+import sys
 
 import config
 
@@ -247,7 +245,11 @@ def 그래프_저장(남김, 설정):
 
 
 def main():
-    설정 = config.설정()
+    if len(sys.argv) >= 2:
+        이름 = sys.argv[1]
+    else:
+        이름 = config.사용할_도메인
+    설정 = config.DOMAINS[이름]
     print("=== %s 분석 ===" % 설정["이름"])
 
     행들 = 읽기(설정["파일"])
