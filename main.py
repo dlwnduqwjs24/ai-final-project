@@ -9,6 +9,7 @@
     13주차의 첫 번째 일입니다. 고치기 전에 「명세」부터 복원하세요.
 """
 import csv
+import datetime
 
 import config
 
@@ -125,6 +126,126 @@ def 월별_출력하기(남김, 설정):
     print(합계줄)
 
 
+def 날짜_범위(남김):
+    """남은 행에서 가장 이른 날짜와 가장 늦은 날짜를 돌려준다."""
+    날짜들 = []
+    for 날짜, 분류, 값 in 남김:
+        날짜들.append(날짜)
+    날짜들.sort()
+    return 날짜들[0], 날짜들[-1]
+
+
+def 월별_기록_일수(남김):
+    """첫 날짜부터 마지막 날짜까지, 월마다 며칠이 들어 있는지 센다."""
+    처음, 끝 = 날짜_범위(남김)
+    하루 = datetime.date.fromisoformat(처음)
+    마지막 = datetime.date.fromisoformat(끝)
+    일수 = {}
+    while 하루 <= 마지막:
+        월 = 하루.isoformat()[:7]
+        if 월 not in 일수:
+            일수[월] = 0
+        일수[월] = 일수[월] + 1
+        하루 = 하루 + datetime.timedelta(days=1)
+    return 일수
+
+
+def 월_이름(월, 일수):
+    """"2026-03" 을 "3월 (30일)" 처럼 바꾼다."""
+    return "%d월 (%d일)" % (int(월[5:7]), 일수[월])
+
+
+def 막대그래프_저장(plt, 남김, 설정, 경로):
+    """분류별 합계를 월별로 쌓은 막대그래프로 저장한다."""
+    묶음 = 묶기(남김)
+    월별 = 월별로_묶기(남김)
+    일수 = 월별_기록_일수(남김)
+    처음, 끝 = 날짜_범위(남김)
+    분류들 = sorted(묶음, key=lambda k: -묶음[k][0])
+    합계들 = []
+    for 분류 in 분류들:
+        합계들.append(묶음[분류][0])
+
+    fig, ax = plt.subplots(figsize=(8, 5))
+    아래 = [0] * len(분류들)
+    for 월 in sorted(월별):
+        값들 = []
+        for 분류 in 분류들:
+            값들.append(월별[월].get(분류, 0))
+        ax.bar(분류들, 값들, bottom=아래, label=월_이름(월, 일수), zorder=3)
+        for i in range(len(아래)):
+            아래[i] = 아래[i] + 값들[i]
+    for i in range(len(분류들)):
+        ax.text(i, 합계들[i] + max(합계들) * 0.015,
+                format(합계들[i], ",") + 설정["단위"], ha="center", va="bottom", fontsize=9)
+
+    ax.grid(axis="y", linestyle=":", zorder=0)
+    ax.yaxis.set_major_formatter("{x:,.0f}")
+    ax.set_ylim(0, max(합계들) * 1.12)
+    ax.set_xlabel(설정["분류열"])
+    ax.set_ylabel("%s (%s)" % (설정["수치열"], 설정["단위"]))
+    ax.legend(title="월 (기록 일수)")
+    ax.set_title("%s %s별 합계 — 월별로 쌓은 막대\n%s ~ %s · 총 %s%s" % (
+        설정["이름"], 설정["분류열"], 처음, 끝, format(sum(합계들), ","), 설정["단위"]))
+    fig.savefig(경로, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+
+
+def 추이그래프_저장(plt, 남김, 설정, 경로):
+    """분류별 하루 평균을 월마다 이은 꺾은선 그래프로 저장한다.
+    월마다 기록 일수가 달라서 합계 대신 하루 평균으로 비교한다."""
+    묶음 = 묶기(남김)
+    월별 = 월별로_묶기(남김)
+    일수 = 월별_기록_일수(남김)
+    월들 = sorted(월별)
+    분류들 = sorted(묶음, key=lambda k: -묶음[k][0])
+    칸이름들 = []
+    for 월 in 월들:
+        칸이름들.append(월_이름(월, 일수))
+
+    fig, ax = plt.subplots(figsize=(8, 5))
+    for 분류 in 분류들:
+        하루평균들 = []
+        for 월 in 월들:
+            하루평균들.append(월별[월].get(분류, 0) / 일수[월])
+        ax.plot(칸이름들, 하루평균들, marker="o", linewidth=2, label=분류, zorder=3)
+
+    전체 = []
+    for 월 in 월들:
+        하루평균 = sum(월별[월].values()) / 일수[월]
+        전체.append("%d월 %s%s" % (int(월[5:7]), format(round(하루평균), ","), 설정["단위"]))
+
+    ax.grid(linestyle=":", zorder=0)
+    ax.yaxis.set_major_formatter("{x:,.0f}")
+    ax.set_xlabel("월 (기록 일수)")
+    ax.set_ylabel("하루 평균 %s (%s)" % (설정["수치열"], 설정["단위"]))
+    ax.legend(title=설정["분류열"])
+    ax.set_title("%s별 하루 평균 추이\n전체 하루 평균: %s" % (설정["분류열"], " → ".join(전체)), fontsize=11)
+    fig.savefig(경로, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+
+
+def 그래프_저장(남김, 설정):
+    """막대그래프와 추이 그래프 두 장을 png 로 저장한다."""
+    if len(남김) == 0:
+        return
+    try:
+        import matplotlib
+    except ImportError:
+        print()
+        print("matplotlib 이 없어 그래프를 건너뜁니다 (설치: py -m pip install matplotlib)")
+        return
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    plt.rcParams["font.family"] = "Malgun Gothic"
+    plt.rcParams["axes.unicode_minus"] = False
+
+    막대그래프_저장(plt, 남김, 설정, "항목별_합계.png")
+    추이그래프_저장(plt, 남김, 설정, "월별_하루평균_추이.png")
+    print()
+    print("그래프 저장: 항목별_합계.png · 월별_하루평균_추이.png")
+
+
 def main():
     설정 = config.설정()
     print("=== %s 분석 ===" % 설정["이름"])
@@ -140,6 +261,7 @@ def main():
 
     분석하고_출력하기(남김, 설정)
     월별_출력하기(남김, 설정)
+    그래프_저장(남김, 설정)
 
 
 if __name__ == "__main__":
